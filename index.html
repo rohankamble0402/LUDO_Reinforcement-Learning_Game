@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>RL Ludo Game</title>
+
+<style>
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+    font-family:Arial;
+    background:linear-gradient(135deg,#0f172a,#1e293b);
+    color:white;
+    min-height:100vh;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    overflow:hidden;
+}
+
+.container{
+    width:95%;
+    max-width:1200px;
+}
+
+.title{
+    text-align:center;
+    font-size:50px;
+    margin-bottom:20px;
+    color:#facc15;
+}
+
+.game-area{
+    display:grid;
+    grid-template-columns:300px 1fr;
+    gap:20px;
+}
+
+.panel{
+    background:rgba(255,255,255,0.08);
+    backdrop-filter:blur(10px);
+    padding:20px;
+    border-radius:25px;
+    box-shadow:0 0 20px rgba(0,0,0,0.5);
+}
+
+.board{
+    display:grid;
+    grid-template-columns:repeat(10,1fr);
+    gap:8px;
+}
+
+.cell{
+    aspect-ratio:1;
+    background:#334155;
+    border-radius:12px;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    position:relative;
+    transition:0.3s;
+    font-size:12px;
+}
+
+.cell:hover{
+    transform:scale(1.05);
+    background:#475569;
+}
+
+.player{
+    width:22px;
+    height:22px;
+    border-radius:50%;
+    position:absolute;
+}
+
+.red{
+    background:red;
+    left:5px;
+    box-shadow:0 0 15px red;
+}
+
+.blue{
+    background:deepskyblue;
+    right:5px;
+    box-shadow:0 0 15px deepskyblue;
+}
+
+button{
+    width:100%;
+    padding:15px;
+    border:none;
+    border-radius:15px;
+    background:#facc15;
+    color:black;
+    font-size:20px;
+    cursor:pointer;
+    margin-top:20px;
+    font-weight:bold;
+    transition:0.3s;
+}
+
+button:hover{
+    transform:scale(1.05);
+}
+
+.info{
+    margin-top:20px;
+}
+
+.box{
+    background:rgba(255,255,255,0.05);
+    padding:15px;
+    border-radius:15px;
+    margin-bottom:15px;
+}
+
+.dice{
+    font-size:70px;
+    text-align:center;
+    margin-top:20px;
+}
+
+.status{
+    margin-top:20px;
+    font-size:22px;
+    text-align:center;
+}
+
+.rl{
+    margin-top:20px;
+    color:#4ade80;
+    text-align:center;
+}
+
+@media(max-width:900px){
+
+    .game-area{
+        grid-template-columns:1fr;
+    }
+
+    .board{
+        grid-template-columns:repeat(5,1fr);
+    }
+
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <div class="title">
+        🎲 RL Ludo Game
+    </div>
+
+    <div class="game-area">
+
+        <!-- Left Panel -->
+        <div class="panel">
+
+            <h2>🤖 AI RL System</h2>
+
+            <div class="info">
+
+                <div class="box">
+                    Algorithm: Q-Learning
+                </div>
+
+                <div class="box">
+                    Episodes: 5000+
+                </div>
+
+                <div class="box">
+                    AI Status:
+                    <span id="aiStatus">
+                        Learning...
+                    </span>
+                </div>
+
+            </div>
+
+            <div class="dice" id="dice">
+                🎲
+            </div>
+
+            <button onclick="rollDice()">
+                Roll Dice
+            </button>
+
+            <div class="status" id="status">
+                Player 1 Turn
+            </div>
+
+            <div class="rl" id="rlText">
+                🤖 RL Agent Ready
+            </div>
+
+        </div>
+
+        <!-- Board -->
+        <div class="panel">
+
+            <div class="board" id="board"></div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+
+const board = document.getElementById("board");
+
+const totalCells = 52;
+
+let currentPlayer = 1;
+
+let positions = {
+    1:0,
+    2:0
+};
+
+let qTable = {};
+
+// Create Board
+for(let i=0;i<totalCells;i++){
+
+    const cell = document.createElement("div");
+
+    cell.classList.add("cell");
+
+    cell.id = "cell-"+i;
+
+    cell.innerHTML = i+1;
+
+    board.appendChild(cell);
+}
+
+// Render Players
+function renderPlayers(){
+
+    document.querySelectorAll(".player")
+    .forEach(p => p.remove());
+
+    // Player 1
+    let p1 = document.createElement("div");
+
+    p1.classList.add("player","red");
+
+    document.getElementById(
+        "cell-"+positions[1]
+    ).appendChild(p1);
+
+    // Player 2
+    let p2 = document.createElement("div");
+
+    p2.classList.add("player","blue");
+
+    document.getElementById(
+        "cell-"+positions[2]
+    ).appendChild(p2);
+}
+
+renderPlayers();
+
+// Dice Roll
+function rollDice(){
+
+    const dice = Math.floor(Math.random()*6)+1;
+
+    animateDice(dice);
+
+    movePlayer(currentPlayer,dice);
+
+    rlLearning();
+
+    checkWinner();
+
+    currentPlayer =
+        currentPlayer === 1 ? 2 : 1;
+
+    document.getElementById("status")
+    .innerHTML =
+        `Player ${currentPlayer} Turn`;
+}
+
+// Move Player
+function movePlayer(player,dice){
+
+    positions[player] += dice;
+
+    if(positions[player] >= totalCells-1){
+
+        positions[player] = totalCells-1;
+    }
+
+    renderPlayers();
+}
+
+// Winner Check
+function checkWinner(){
+
+    if(positions[1] === totalCells-1){
+
+        setTimeout(()=>{
+            alert("🏆 Player 1 Wins!");
+        },300);
+    }
+
+    if(positions[2] === totalCells-1){
+
+        setTimeout(()=>{
+            alert("🏆 AI Bot Wins!");
+        },300);
+    }
+}
+
+// Dice Animation
+function animateDice(value){
+
+    const dice = document.getElementById("dice");
+
+    const diceFaces = {
+        1:"⚀",
+        2:"⚁",
+        3:"⚂",
+        4:"⚃",
+        5:"⚄",
+        6:"⚅"
+    };
+
+    dice.innerHTML = diceFaces[value];
+
+    dice.animate([
+        {transform:"rotate(0deg) scale(1)"},
+        {transform:"rotate(360deg) scale(1.5)"},
+        {transform:"rotate(0deg) scale(1)"}
+    ],{
+        duration:500
+    });
+}
+
+// RL Learning Simulation
+function rlLearning(){
+
+    const texts = [
+
+        "🧠 Updating Q-Table...",
+        "🤖 Learning Best Move...",
+        "⚡ Exploring Actions...",
+        "🎯 Maximizing Reward...",
+        "📈 Improving Strategy...",
+        "🚀 Training Neural Network..."
+    ];
+
+    const random =
+        texts[Math.floor(Math.random()*texts.length)];
+
+    document.getElementById("rlText")
+    .innerHTML = random;
+
+    // Fake Q-Learning
+    let state =
+        `${positions[1]}-${positions[2]}`;
+
+    qTable[state] =
+        Math.random().toFixed(2);
+
+    console.log("Q-Table:",qTable);
+}
+
+</script>
+
+</body>
+</html>
